@@ -1,33 +1,35 @@
-/* style.css */
-.stApp {
-    background: linear-gradient(135deg, #0b0c0c 0%, #0c0c0c 100%);
+/* NeuroScan AI custom styling */
+.result-box {
+    padding: 1.4rem 1.6rem;
+    border-radius: 12px;
+    margin: 0.75rem 0 1rem;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    color: #0f172a;
 }
 
-.result-box {
-    padding: 2rem;
-    border-radius: 15px;
-    margin: 1rem 0;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+.result-box h3 {
+    margin: 0 0 0.5rem;
+    color: #0f172a;
+}
+
+.result-box p {
+    margin: 0.35rem 0;
+    color: #1e293b;
+}
+
+.result-box code {
+    background: rgba(15, 23, 42, 0.08);
+    padding: 0.12rem 0.35rem;
+    border-radius: 4px;
+    color: #0f172a;
 }
 
 .tumor {
-    background: #ffcccc;
-    border: 2px solid #ff4444;
+    background: #fee2e2;
+    border: 2px solid #ef4444;
 }
 
 .healthy {
-    background: #ccffcc;
-    border: 2px solid #44ff44;
-}
-
-.stProgress > div > div > div {
-    background-color: #4CAF50;
-}
-
-.st-bb {
-    border-color: #4a4a4a;
-}
-
-.stMarkdown h1 {
-    color: #c6b60e;
+    background: #dcfce7;
+    border: 2px solid #22c55e;
 }

@@ -1,128 +1,109 @@
+"""NeuroScan AI — Streamlit web interface for brain tumor MRI analysis."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
 import streamlit as st
 from PIL import Image
-import numpy as np
-import tensorflow as tf
-import gdown
 
-# Page configuration
+from neuroscan import __version__, generate_demo_mri, load_keras_model, predict_mri
+
 st.set_page_config(
     page_title="NeuroScan AI",
     page_icon="🧠",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
-# Custom CSS for styling
-def local_css(file_name):
-    with open(file_name) as f:
-        st.markdown(f'<style>{f.read()}</style>', unsafe_allow_html=True)
+CSS_PATH = Path(__file__).resolve().parent / "style.css"
+if CSS_PATH.exists():
+    st.markdown(f"<style>{CSS_PATH.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
 
-local_css("style.css")
 
-# Model download and loading function
 @st.cache_resource
-def load_model():
-    # Google Drive file ID from your link
-    file_id = "16TsTtcWskH8HTiM1K3FI12EPK1hR3Fb0"
-    url = f"https://drive.google.com/uc?id={file_id}"
-    output = "brain_tumor_model.h5"
-    
-    try:
-        gdown.download(url, output, quiet=False)
-        model = tf.keras.models.load_model(output)
-        return model
-    except Exception as e:
-        st.error(f"Error loading model: {str(e)}")
-        return None
-    
-# Header Section
-st.title("🧠 NeuroScan AI - Brain Tumor Detection")
-st.markdown("---")
+def get_model(allow_download: bool = False):
+    return load_keras_model(allow_download=allow_download)
 
-# Main Content
-col1, col2 = st.columns([2, 3])
 
-with col1:
-    st.header("Upload MRI Scan")
-    uploaded_file = st.file_uploader(
-        "Choose an MRI scan...",
-        type=["png", "jpg", "jpeg"],
-        help="Upload a brain MRI scan for tumor detection"
-    )
+st.title("🧠 NeuroScan AI — Brain Tumor MRI Detection")
+st.caption(
+    "Educational & research tool for analyzing axial brain MRI scans. "
+    "Runs seamlessly offline in Demo Mode when TensorFlow or the trained model file is not present."
+)
 
-    if uploaded_file is not None:
-        image = Image.open(uploaded_file)
-        st.image(image, caption="Uploaded MRI Scan", use_column_width=True)
-
-with col2:
-    st.header("Analysis Results")
-    if uploaded_file is not None:
-        with st.spinner('Analyzing MRI scan...'):
-            model = load_model()
-            
-            if model:
-                # Preprocess image
-                img = image.resize((150, 150))
-                img_array = np.array(img)
-                img_array = img_array / 255.0
-                img_array = np.expand_dims(img_array, axis=0)
-
-                # Prediction
-                prediction = model.predict(img_array)
-                probability = prediction[0][0]
-                
-                st.subheader("Diagnosis Report")
-                
-                if probability > 0.5:
-                    st.error("⚠️ Tumor Detected")
-                    st.markdown(f"""
-                    <div class="result-box tumor">
-                        <h3>Abnormality Detected</h3>
-                        <p>Confidence: {probability*100:.2f}%</p>
-                        <p>Recommendation: Consult a specialist immediately</p>
-                    </div>
-                    """, unsafe_allow_html=True)
-                else:
-                    st.success("✅ No Tumor Detected")
-                    st.markdown(f"""
-                    <div class="result-box healthy">
-                        <h3>Normal Scan Detected</h3>
-                        <p>Confidence: {(1-probability)*100:.2f}%</p>
-                        <p>Recommendation: Regular checkups recommended</p>
-                    </div>
-                    """, unsafe_allow_html=True)
-                
-                # Confidence meter
-                st.subheader("Confidence Level")
-                target_probability = probability if probability > 0.5 else 1 - probability
-                st.progress(float(target_probability))
-
-# Sidebar
 with st.sidebar:
-    st.markdown("# About NeuroScan AI")
-    st.markdown("""
-    **NeuroScan AI** is a deep learning-powered diagnostic tool that analyzes MRI scans 
-    to detect potential brain tumors using convolutional neural networks.
-    """)
-    
-    st.markdown("### How it works")
-    st.markdown("""
-    1. Upload a brain MRI scan (axial view preferred)
-    2. Our AI model processes the image
-    3. Get instant results with confidence levels
-    4. Review recommendations
-    """)
-    
-    st.markdown("### Model Information")
-    st.markdown("""
-    - **Architecture**: Custom CNN
-    - **Training Data**: 4000+ MRI scans
-    - **Accuracy**: 92.68% validation accuracy
-    - **Last Updated**: October 2023
-    """)
+    st.markdown(f"### NeuroScan AI `v{__version__}`")
+    threshold = st.slider("Detection threshold", min_value=0.1, max_value=0.9, value=0.5, step=0.05)
+    allow_download = st.checkbox(
+        "Download CNN model from Google Drive (requires TensorFlow & gdown)",
+        value=False,
+    )
+    model = get_model(allow_download=allow_download)
+    if model is not None:
+        st.success("Backend: TensorFlow Keras CNN")
+    else:
+        st.info("Backend: Offline Demo Heuristic (install `tensorflow` & model for real CNN inference)")
 
     st.markdown("---")
-    st.markdown("Developed by Akshint, Dhruv and Pranav  \nContact: [Akshint0407](https://github.com/Akshint0407)")
+    st.markdown(
+        "**Model Card**\n"
+        "- Architecture: Custom 4-layer CNN\n"
+        "- Input Size: `150 x 150 x 3` (RGB)\n"
+        "- Reported Validation Accuracy: `92.68%`\n"
+        "- License: Apache-2.0"
+    )
+    st.markdown("---")
+    st.warning("Disclaimer: Not a medical device. Always consult a qualified clinician.")
 
-# Add some empty space
-st.markdown("<br><br>", unsafe_allow_html=True)
+tab_upload, tab_demo = st.tabs(["Upload MRI Scan", "Interactive Demo Mode"])
+
+
+def _render_analysis(image: Image.Image, label_prefix: str = "") -> None:
+    col_img, col_res = st.columns([2, 3])
+    with col_img:
+        st.image(image, caption=f"{label_prefix}MRI Scan ({image.size[0]}×{image.size[1]}, mode={image.mode})", use_container_width=True)
+    with col_res:
+        result = predict_mri(image, model=model, threshold=threshold)
+        st.subheader("Analysis Report")
+        if result.tumor_detected:
+            st.error(f"⚠️ {result.label}")
+            box_class = "tumor"
+        else:
+            st.success(f"✅ {result.label}")
+            box_class = "healthy"
+
+        st.markdown(
+            f"""
+            <div class="result-box {box_class}">
+                <h3>{result.label}</h3>
+                <p><strong>Confidence:</strong> {result.confidence * 100:.2f}% (raw score: {result.probability:.3f})</p>
+                <p><strong>Engine:</strong> <code>{result.backend}</code></p>
+                <p>{result.recommendation}</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.progress(float(result.confidence))
+
+
+with tab_upload:
+    uploaded_file = st.file_uploader(
+        "Upload an axial brain MRI image (PNG, JPG, JPEG)",
+        type=["png", "jpg", "jpeg"],
+    )
+    if uploaded_file is not None:
+        uploaded_img = Image.open(uploaded_file)
+        _render_analysis(uploaded_img, label_prefix="Uploaded ")
+    else:
+        st.info("Upload an MRI image above, or try the **Interactive Demo Mode** tab to test instantly.")
+
+with tab_demo:
+    scenario = st.radio(
+        "Choose a synthetic MRI demo scan",
+        options=["normal", "tumor"],
+        format_func=lambda s: "Normal Brain MRI (synthetic)" if s == "normal" else "Focal Lesion / Tumor MRI (synthetic)",
+        horizontal=True,
+    )
+    demo_img = generate_demo_mri(scenario=scenario)
+    _render_analysis(demo_img, label_prefix="Demo ")
